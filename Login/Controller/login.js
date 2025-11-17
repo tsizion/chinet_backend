@@ -2,80 +2,49 @@ const AppError = require("../../ErrorHandlers/appError");
 const authUtils = require("../../Utils/authUtils");
 const catchAsync = require("../../ErrorHandlers/catchAsync");
 const User = require("../../User/models/usermodel");
-const Admin = require("../../admin/models/adminModel");
 
 exports.Login = catchAsync(async (req, res, next) => {
-  const { email, phoneNumber, password } = req.body;
+  const { email, phone, password } = req.body;
 
-  if ((!email && !phoneNumber) || !password) {
+  if ((!email && !phone) || !password) {
     return next(
       new AppError(
-        "Email or phone number and password must be provided to log in.",
+        "Email or phone and password must be provided to log in.",
         401
       )
     );
   }
 
-  let user = null;
+  // Find user by email or phone
+  const user = await User.findOne({
+    $or: [{ email: email || null }, { phone: phone || null }],
+  }).select("+password");
 
-  if (email) {
-    user = await User.findOne({ email }).select("+password");
-  } else if (phoneNumber) {
-    user = await User.findOne({ phoneNumber }).select("+password");
-  }
+  if (!user) return next(new AppError("User not found!", 404));
 
-  if (!user) {
-    return next(new AppError("User not found!", 404));
-  }
-
+  // Check password
   const isPasswordCorrect = await user.correctPassword(password);
-
-  if (isPasswordCorrect) {
-    const token = await authUtils.signToken(user._id);
-    res.status(200).json({
-      status: "success",
-      token,
-      user,
-    });
-  } else {
-    return next(new AppError("Incorrect phone number or password.", 403));
-  }
-});
-
-exports.LoginAdmin = catchAsync(async (req, res, next) => {
-  const { email, phoneNumber, password } = req.body;
-
-  if ((!email && !phoneNumber) || !password) {
-    return next(
-      new AppError(
-        "Email or phone number and password must be provided to log in.",
-        401
-      )
-    );
+  if (!isPasswordCorrect) {
+    return next(new AppError("Incorrect credentials.", 403));
   }
 
-  let admin = null;
+  // Generate JWT
+  const token = await authUtils.signToken(user._id);
 
-  if (email) {
-    admin = await Admin.findOne({ email }).select("+password");
-  } else if (phoneNumber) {
-    admin = await Admin.findOne({ phoneNumber }).select("+password");
-  }
-
-  if (!admin) {
-    return next(new AppError("Admin not found!", 404));
-  }
-
-  const isPasswordCorrect = await admin.correctPassword(password);
-
-  if (isPasswordCorrect) {
-    const token = await authUtils.signToken(admin._id); // Generate a token for the admin
-    res.status(200).json({
-      status: "success",
-      token,
-      admin, // Return the admin object (you can filter fields if needed)
-    });
-  } else {
-    return next(new AppError("Incorrect phone number or password.", 403));
-  }
+  // Return user data with role
+  res.status(200).json({
+    status: "success",
+    token,
+    data: {
+      id: user._id,
+      role: user.role, // "rider" | "driver" | "admin"
+      name: user.name,
+      displayName: user.displayName,
+      email: user.email,
+      phone: user.phone,
+      isVerified: user.isVerified,
+      isApproved: user.isApproved,
+      isActive: user.isActive,
+    },
+  });
 });

@@ -1,108 +1,72 @@
 const jwt = require("jsonwebtoken");
 const AppError = require("../ErrorHandlers/appError");
 const User = require("../User/models/usermodel");
-const Admin = require("../admin/models/adminModel");
 
-// Middleware to protect routes for user authentication
-exports.protectUser = async (req, res, next) => {
+// -------------------------
+// General JWT verification
+// -------------------------
+const verifyToken = async (req, roleName) => {
+  let token;
+  if (req.headers.authorization?.startsWith("Bearer")) {
+    token = req.headers.authorization.split(" ")[1];
+  }
+
+  if (!token) throw new AppError("Not authorized. Please log in.", 401);
+
+  const decoded = jwt.verify(token, process.env.JWT_SECRET);
+  const user = await User.findById(decoded.id);
+  if (!user) throw new AppError("User not found.", 404);
+  if (!user.isActive) throw new AppError("User is inactive.", 403);
+
+  if (roleName && user.role !== roleName) {
+    throw new AppError("Access denied. Insufficient permissions.", 403);
+  }
+
+  return user._id;
+};
+
+// -------------------------
+// Middleware for specific roles
+// -------------------------
+const protectUser = async (req, res, next) => {
   try {
-    let token;
-
-    // Checking the Authorization header for the token
-    if (
-      req.headers.authorization &&
-      req.headers.authorization.startsWith("Bearer")
-    ) {
-      token = req.headers.authorization.split(" ")[1];
-    } else {
-      return next(
-        new AppError(
-          "Not authorized. Please log in to access this resource.",
-          401
-        )
-      );
-    }
-
-    // Verifying the token
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-
-    // Extracting user id from the token payload
-    const userId = decoded.id;
-
-    // Find the user using the retrieved id
-    const user = await User.findById(userId);
-    if (!user) {
-      return next(new AppError("User not found.", 404));
-    }
-
-    // Attach the user to the request object for use in subsequent middleware or route handlers
-    req.user = user._id;
-
+    req.userId = await verifyToken(req);
     next();
-  } catch (error) {
-    return next(
-      new AppError(
-        "Not authorized. Please log in to access this resource.",
-        401
-      )
-    );
+  } catch (err) {
+    next(err);
   }
 };
 
-// Middleware to protect routes for admin authentication
-
-exports.protectAdmin = async (req, res, next) => {
+const protectRider = async (req, res, next) => {
   try {
-    let token;
-
-    // Checking the Authorization header for the token
-    if (
-      req.headers.authorization &&
-      req.headers.authorization.startsWith("Bearer")
-    ) {
-      token = req.headers.authorization.split(" ")[1];
-    } else {
-      return next(
-        new AppError(
-          "Not authorized. Please log in to access this resource.",
-          401
-        )
-      );
-    }
-
-    // Verifying the token
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-
-    // Extracting admin id from the token payload
-    const adminId = decoded.id;
-
-    // Find the admin using the retrieved id
-    const admin = await Admin.findById(adminId).select("+firstName +lastName"); // Select firstName and lastName
-
-    if (!admin) {
-      return next(new AppError("Admin not found.", 404));
-    }
-
-    // Check if the user has the 'Admin' or 'Super Admin' role
-    if (admin.role !== "Admin" && admin.role !== "Super Admin") {
-      return next(new AppError("User does not have admin rights.", 403));
-    }
-
-    // Attach the admin object with firstName and lastName to request object
-    req.admin = {
-      id: admin._id,
-      firstName: admin.firstName,
-      lastName: admin.lastName,
-      role: admin.role,
-    };
-
+    req.riderId = await verifyToken(req, "rider");
     next();
-  } catch (error) {
-    return next(
-      new AppError(
-        "Not authorized. Please log in to access this resource.",
-        401
-      )
-    );
+  } catch (err) {
+    next(err);
   }
+};
+
+const protectDriver = async (req, res, next) => {
+  try {
+    req.driverId = await verifyToken(req, "driver");
+    next();
+  } catch (err) {
+    next(err);
+  }
+};
+
+const protectAdmin = async (req, res, next) => {
+  try {
+    req.adminId = await verifyToken(req, "admin");
+    next();
+  } catch (err) {
+    next(err);
+  }
+};
+
+module.exports = {
+  protectUser,
+  protectRider,
+  protectDriver,
+  protectAdmin,
 };

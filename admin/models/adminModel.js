@@ -1,65 +1,63 @@
 const mongoose = require("mongoose");
-const bcrypt = require("bcryptjs");
-const crypto = require("crypto");
 
 const adminSchema = new mongoose.Schema(
   {
-    // Existing fields...
-    firstName: {
-      type: String,
-      required: [true, "First name is required"],
+    // Reference to the User document
+    adminId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true, // every admin must have a user account
+      unique: true,   // prevent multiple admin docs for the same user
     },
-    lastName: {
+
+    // Admin Role
+    adminRole: {
       type: String,
-      required: [true, "Last name is required"],
+      enum: ["SuperAdmin", "Manager", "SupportAgent", "CallCenterAgent"],
+      default: "SupportAgent",
     },
-    email: {
-      type: String,
-      unique: true,
-      sparse: true,
+
+    // Permissions & Access
+    permissions: {
+      type: [String],
+      default: [],
     },
-    phoneNumber: {
+
+    department: {
       type: String,
-      unique: true,
-      required: [true, "Phone number is required"],
+      default: null,
     },
-    password: {
-      type: String,
-      required: [true, "Password is required!"],
-      minlength: 6,
-      select: false,
+
+    supervisor: {
+      type: mongoose.Schema.Types.ObjectId, // reference another admin
+      ref: "Admin",
+      default: null,
     },
-    role: {
-      type: String,
-      enum: ["Super Admin", "Admin"],
-      default: "Admin",
+
+    // Admin Status
+    isActive: {
+      type: Boolean,
+      default: true,
     },
-    status: {
-      type: String,
-      enum: ["Active", "Inactive"],
-      default: "Active",
+
+    lastActive: {
+      type: Date,
+      default: null,
+    },
+
+    // Admin Actions (Audit)
+    actionsPerformed: {
+      type: Number,
+      default: 0,
+    },
+
+    lastAction: {
+      type: Date,
+      default: null,
     },
   },
   { timestamps: true }
 );
-
-adminSchema.pre("save", async function (next) {
-  if (!this.isModified("password")) {
-    return next();
-  }
-  this.password = await bcrypt.hash(this.password, 12);
-  next();
-});
-
-// For checking the correctness of the Admin password for logging them in.
-adminSchema.methods.correctPassword = async function (candidatePassword) {
-  return await bcrypt.compare(candidatePassword, this.password);
-};
-
-adminSchema.methods.createResetPasswordToken = function () {
-  const resetToken = crypto.randomBytes(32).toString("hex");
-  return crypto.createHash("sha256").update(resetToken).digest("hex");
-};
 
 const Admin = mongoose.model("Admin", adminSchema);
 

@@ -1,68 +1,89 @@
 const mongoose = require("mongoose");
-const bcrypt = require("bcryptjs");
-const crypto = require("crypto");
 
-const UserSchema = new mongoose.Schema(
+const userSchema = new mongoose.Schema(
   {
-    FullName: {
+
+    phone: {
       type: String,
+      default: null,
     },
     email: {
       type: String,
-      unique: true,
-      required: function () {
-        return !this.phoneNumber; // If phoneNumber is not provided, email is required
-      },
+      default: null,
+      lowercase: true,
+      trim: true,
     },
     password: {
       type: String,
-      required: true,
+      default: null,
+      select: false, // optional but recommended
     },
-    phoneNumber: {
+
+    // Basic Profile Fields
+    name: {
       type: String,
-      unique: true,
-      required: function () {
-        return !this.email; // If email is not provided, phoneNumber is required
-      },
+      default: null,
     },
+    displayName: {
+      type: String,
+      default: null,
+    },
+    profilePicURL: {
+      type: String,
+      default: null,
+    },
+
+    // Address Fields
     address: {
-      type: [String], // Array of addresses
-      default: [],
-    },
-    status: {
-      type: String,
-      enum: ["Active", "Inactive"],
-      default: "Active",
-    },
-    username: {
-      type: String,
-      unique: true, // Ensure username is unique
-      default: function () {
-        return "User" + Math.floor(100000 + Math.random() * 900000); // Generate random 6-digit username
+      city: { type: String, default: null },
+      street: { type: String, default: null },
+      region: { type: String, default: null },
+      coordinates: {
+        lat: { type: Number, default: null },
+        lng: { type: Number, default: null },
       },
+    },
+
+    // Role and Status
+    role: {
+      type: String,
+      enum: ["rider", "driver", "admin"],
+      default: "rider",
+    },
+    isActive: {
+      type: Boolean,
+      default: true,
+    },
+    isVerified: {
+      type: Boolean,
+      default: false,
+    },
+    isApproved: {
+      type: Boolean,
+      default: false,
+    },
+
+    // Authentication Tokens
+    fcmToken: {
+      type: String,
+      default: null,
+    },
+    verificationId: {
+      type: String,
+      default: null,
+    },
+
+    // Activity Tracking
+    lastLoginAt: {
+      type: Date,
+      default: null,
     },
   },
-  { timestamps: true }
+  {
+    timestamps: true, // creates createdAt & updatedAt automatically
+  }
 );
 
-UserSchema.pre("save", async function (next) {
-  if (!this.isModified("password")) {
-    return next();
-  }
-  this.password = await bcrypt.hash(this.password, 12);
-  next();
-});
-
-// For checking the correctness of the user password for logging them in.
-UserSchema.methods.correctPassword = async function (candidatePassword) {
-  return await bcrypt.compare(candidatePassword, this.password);
-};
-
-UserSchema.methods.createResetPasswordToken = function () {
-  const resetToken = crypto.randomBytes(32).toString("hex");
-  return crypto.createHash("sha256").update(resetToken).digest("hex");
-};
-
-const User = mongoose.model("User", UserSchema);
+const User = mongoose.model("User", userSchema);
 
 module.exports = User;

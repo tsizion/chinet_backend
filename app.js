@@ -21,11 +21,6 @@ app.use(bodyParser.json());
 connectDB();
 
 app.use("/api/v1/user", require("./User/routers/userRouter"));
-app.use("/api/v1/category", require("./Product/routers/categoryRouters"));
-app.use("/api/v1/product", require("./Product/routers/productRouter"));
-app.use("/api/v1/order", require("./order/routers/orderRouter"));
-app.use("/api/v1/cart", require("./order/routers/cartRouter"));
-app.use("/api/v1/delivery", require("./order/routers/deliveryRouter.js"));
 app.use("/api/v1/admin", require("./admin/routers/adminRouter.js"));
 app.use("/api/v1/login", require("./Login/Router/Login.js"));
 app.use("/api/v1/deletedUser", require("./User/routers/deletedUserRouter"));
