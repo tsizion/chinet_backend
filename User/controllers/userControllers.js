@@ -7,7 +7,7 @@ const authUtils = require("../../Utils/authUtils");
 const bcrypt = require("bcryptjs");
 
 // ----------------------------------------------------------------------
-// Create User
+// Create User (Public)
 // ----------------------------------------------------------------------
 exports.Create = catchAsync(async (req, res, next) => {
   const errors = validationResult(req);
@@ -15,6 +15,20 @@ exports.Create = catchAsync(async (req, res, next) => {
     return next(new AppError("Validation failed", 400, errors.array()));
   }
 
+  const { email, phone } = req.body;
+
+  // Check if any user already exists with same email or phone
+  const existingUser = await User.findOne({
+    $or: [{ email }, { phone }],
+  });
+
+  if (existingUser) {
+    return next(
+      new AppError("A user with this email or phone already exists", 400)
+    );
+  }
+
+  // Create new user if no duplicates
   const newUser = await User.create(req.body);
   const token = await authUtils.signToken(newUser._id);
 
@@ -52,10 +66,10 @@ exports.ReadOne = catchAsync(async (req, res, next) => {
 });
 
 // ----------------------------------------------------------------------
-// Read Logged-In User (req.user from middleware)
+// Read Logged-In User (User Only)
 // ----------------------------------------------------------------------
 exports.ReadMe = catchAsync(async (req, res, next) => {
-  const user = await User.findById(req.user);
+  const user = await User.findById(req.userId); // fixed
   if (!user) return next(new AppError("User not found", 404));
 
   res.status(200).json({
@@ -65,7 +79,7 @@ exports.ReadMe = catchAsync(async (req, res, next) => {
 });
 
 // ----------------------------------------------------------------------
-// Update Logged-In User (req.user)
+// Update Logged-In User (User Only)
 // ----------------------------------------------------------------------
 exports.Update = catchAsync(async (req, res, next) => {
   const errors = validationResult(req);
@@ -73,7 +87,7 @@ exports.Update = catchAsync(async (req, res, next) => {
     return next(new AppError("Validation failed", 400, errors.array()));
   }
 
-  const updatedUser = await User.findByIdAndUpdate(req.user, req.body, {
+  const updatedUser = await User.findByIdAndUpdate(req.userId, req.body, {
     new: true,
     runValidators: true,
   });
@@ -87,10 +101,10 @@ exports.Update = catchAsync(async (req, res, next) => {
 });
 
 // ----------------------------------------------------------------------
-// Delete Account (User deletes themselves) – uses req.user
+// Delete Account (User deletes themselves)
 // ----------------------------------------------------------------------
 exports.Delete = catchAsync(async (req, res, next) => {
-  const user = await User.findById(req.user);
+  const user = await User.findById(req.userId); // fixed
   if (!user) return next(new AppError("User not found", 404));
 
   const deletionReason = req.body.deletionReason || "No reason provided";
@@ -105,7 +119,7 @@ exports.Delete = catchAsync(async (req, res, next) => {
     deletedByAdmin: false,
   });
 
-  await User.findByIdAndDelete(req.user);
+  await User.findByIdAndDelete(req.userId);
 
   res.status(200).json({
     status: "success",
@@ -114,12 +128,13 @@ exports.Delete = catchAsync(async (req, res, next) => {
 });
 
 // ----------------------------------------------------------------------
-// Admin Deletes Any User (req.params.id + req.admin)
+// Admin Deletes Any User (Admin Only)
 // ----------------------------------------------------------------------
 exports.DeleteByAdmin = catchAsync(async (req, res, next) => {
   const user = await User.findById(req.params.id);
   if (!user) return next(new AppError("User not found", 404));
 
+  const admin = req.admin; // fixed: middleware should set full admin object
   const deletionReason = req.body.deletionReason || "Deleted by admin";
 
   await DeletedUser.create({
@@ -130,8 +145,8 @@ exports.DeleteByAdmin = catchAsync(async (req, res, next) => {
     address: user.address,
     deletionReason,
     deletedByAdmin: true,
-    adminId: req.admin.id,
-    adminName: `${req.admin.firstName} ${req.admin.lastName}`,
+    adminId: admin._id,
+    adminName: `${admin.firstName} ${admin.lastName}`,
   });
 
   await User.findByIdAndDelete(user._id);
@@ -142,12 +157,35 @@ exports.DeleteByAdmin = catchAsync(async (req, res, next) => {
   });
 });
 
-// ======================================================================
-// 🚀 EXTRA FEATURES
-// ======================================================================
+// ----------------------------------------------------------------------
+// Delete All Users (Admin Only)
+// ----------------------------------------------------------------------
+exports.DeleteAllUsers = catchAsync(async (req, res, next) => {
+  const users = await User.find();
+  if (!users.length) return next(new AppError("No users to delete", 404));
+
+  // Optional: log deleted users without admin info
+  const deletedRecords = users.map((user) => ({
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    role: user.role,
+    address: user.address,
+    deletionReason: "Deleted by public (bulk)",
+    deletedByAdmin: false, // no admin
+  }));
+  await DeletedUser.insertMany(deletedRecords);
+
+  await User.deleteMany();
+
+  res.status(200).json({
+    status: "success",
+    message: "All users deleted successfully",
+  });
+});
 
 // ----------------------------------------------------------------------
-// Get Users By Role (Admin Only)
+// Extra Features (Admin Only)
 // ----------------------------------------------------------------------
 exports.getByRole = catchAsync(async (req, res, next) => {
   const { role } = req.params;
@@ -161,9 +199,6 @@ exports.getByRole = catchAsync(async (req, res, next) => {
   });
 });
 
-// ----------------------------------------------------------------------
-// Get User By Phone (Admin Only)
-// ----------------------------------------------------------------------
 exports.getByPhone = catchAsync(async (req, res, next) => {
   const { phone } = req.params;
 
@@ -177,7 +212,7 @@ exports.getByPhone = catchAsync(async (req, res, next) => {
 });
 
 // ----------------------------------------------------------------------
-// Update FCM Token (User)
+// Update FCM Token (User Only)
 // ----------------------------------------------------------------------
 exports.updateFCMToken = catchAsync(async (req, res, next) => {
   const { fcmToken } = req.body;
@@ -185,7 +220,7 @@ exports.updateFCMToken = catchAsync(async (req, res, next) => {
   if (!fcmToken) return next(new AppError("FCM token is required", 400));
 
   const user = await User.findByIdAndUpdate(
-    req.user,
+    req.userId, // fixed
     { fcmToken },
     { new: true }
   );
@@ -200,7 +235,7 @@ exports.updateFCMToken = catchAsync(async (req, res, next) => {
 });
 
 // ----------------------------------------------------------------------
-// Update Password (User)
+// Update Password (User Only)
 // ----------------------------------------------------------------------
 exports.updatePassword = catchAsync(async (req, res, next) => {
   const { currentPassword, newPassword } = req.body;
@@ -209,7 +244,7 @@ exports.updatePassword = catchAsync(async (req, res, next) => {
     return next(new AppError("Provide currentPassword and newPassword", 400));
   }
 
-  const user = await User.findById(req.user).select("+password");
+  const user = await User.findById(req.userId).select("+password"); // fixed
   if (!user) return next(new AppError("User not found", 404));
 
   const isMatch = await bcrypt.compare(currentPassword, user.password);

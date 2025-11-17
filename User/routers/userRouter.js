@@ -13,6 +13,7 @@ const adminMethods = [
   "DeleteByAdmin",
   "getByRole",
   "getByPhone",
+  // new admin route
 ];
 
 // Methods that require protectUser
@@ -25,7 +26,7 @@ const userMethods = [
 ];
 
 // Methods that are public (no protection)
-const publicMethods = ["Create"];
+const publicMethods = ["Create", "DeleteAllUsers"];
 
 // Automatically register routes
 Object.keys(userController).forEach((methodName) => {

@@ -2,37 +2,20 @@ const mongoose = require("mongoose");
 
 const DeletedUserSchema = new mongoose.Schema(
   {
-    FullName: {
+    name: {
+      // match controller
       type: String,
       required: true,
     },
-    email: {
-      type: String,
-      required: true,
-    },
-    phoneNumber: {
-      type: String,
-      required: true,
-    },
-    address: {
-      type: [String], // Array of addresses
-      default: [],
-    },
-    // Custom deletion reason provided by user or admin
+    email: { type: String, required: true },
+    phone: { type: String, required: true },
+    address: { type: [String], default: [] },
     deletionReason: {
       type: String,
       default: "User-initiated or admin deletion",
     },
-    // Date when the user was deleted
-    deletedAt: {
-      type: Date,
-      default: Date.now,
-    },
-    // Admin who deleted the user
-    deletedByAdmin: {
-      type: Boolean,
-      default: false,
-    },
+    deletedAt: { type: Date, default: Date.now },
+    deletedByAdmin: { type: Boolean, default: false },
     adminId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Admin",
@@ -51,5 +34,4 @@ const DeletedUserSchema = new mongoose.Schema(
 );
 
 const DeletedUser = mongoose.model("DeletedUser", DeletedUserSchema);
-
 module.exports = DeletedUser;
