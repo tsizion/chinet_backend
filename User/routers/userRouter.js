@@ -3,20 +3,19 @@ const router = express.Router();
 const userController = require("../controllers/userControllers");
 const { protectUser, protectAdmin } = require("../../middleware/authorization");
 
-// Methods that require :id parameter (for admin only)
-const methodsWithId = ["ReadOne", "DeleteByAdmin", "getByRole", "getByPhone"];
+// Routes that truly require :id
+const routesWithId = ["ReadOne", "DeleteByAdmin"];
 
-// Methods that require protectAdmin
+// Routes that require admin protection
 const adminMethods = [
   "ReadAll",
   "ReadOne",
   "DeleteByAdmin",
   "getByRole",
   "getByPhone",
-  // new admin route
 ];
 
-// Methods that require protectUser
+// Routes that require user protection
 const userMethods = [
   "ReadMe",
   "Update",
@@ -25,7 +24,7 @@ const userMethods = [
   "updatePassword",
 ];
 
-// Methods that are public (no protection)
+// Public routes
 const publicMethods = ["Create", "DeleteAllUsers"];
 
 // Automatically register routes
@@ -33,20 +32,26 @@ Object.keys(userController).forEach((methodName) => {
   const handler = userController[methodName];
   let httpMethod = "get";
 
-  if (methodName.startsWith("Create")) httpMethod = "post";
-  if (methodName.startsWith("Read")) httpMethod = "get";
-  if (methodName.startsWith("Update")) httpMethod = "patch";
-  if (methodName.startsWith("Delete")) httpMethod = "delete";
+  const lowerName = methodName.toLowerCase();
 
-  // Route path = exact function name
-  let path = "/" + methodName;
+  if (lowerName.startsWith("create")) httpMethod = "post";
+  if (lowerName.startsWith("read")) httpMethod = "get";
+  if (lowerName.startsWith("update")) httpMethod = "patch";
+  if (lowerName.startsWith("delete")) httpMethod = "delete";
 
-  // Add :id if necessary
-  if (methodsWithId.includes(methodName)) {
+  // Default path
+  let path = `/${methodName}`;
+
+  // Only append :id for routes that need it
+  if (routesWithId.includes(methodName)) {
     path += "/:id";
+  } else if (methodName === "getByRole") {
+    path += "/:role"; // Use :role instead of :id
+  } else if (methodName === "getByPhone") {
+    path += "/:phone"; // Use :phone instead of :id
   }
 
-  // Attach appropriate middleware
+  // Attach middleware
   if (publicMethods.includes(methodName)) {
     router[httpMethod](path, handler);
   } else if (adminMethods.includes(methodName)) {
@@ -54,7 +59,6 @@ Object.keys(userController).forEach((methodName) => {
   } else if (userMethods.includes(methodName)) {
     router[httpMethod](path, protectUser, handler);
   } else {
-    // default to protectUser for safety
     router[httpMethod](path, protectUser, handler);
   }
 });

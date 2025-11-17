@@ -15,7 +15,8 @@ const verifyToken = async (req, roleName) => {
 
   const decoded = jwt.verify(token, process.env.JWT_SECRET);
   const user = await User.findById(decoded.id);
-  if (!user) throw new AppError("User not found.", 404);
+  if (!user)
+    throw new AppError("User not found. Not authorized. Please log in.", 404);
   if (!user.isActive) throw new AppError("User is inactive.", 403);
 
   if (roleName && user.role !== roleName) {

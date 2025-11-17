@@ -134,7 +134,10 @@ exports.DeleteByAdmin = catchAsync(async (req, res, next) => {
   const user = await User.findById(req.params.id);
   if (!user) return next(new AppError("User not found", 404));
 
-  const admin = req.admin; // fixed: middleware should set full admin object
+  // Get full admin details
+  const admin = await User.findById(req.adminId);
+  if (!admin) return next(new AppError("Admin not found", 404));
+
   const deletionReason = req.body.deletionReason || "Deleted by admin";
 
   await DeletedUser.create({
@@ -146,7 +149,7 @@ exports.DeleteByAdmin = catchAsync(async (req, res, next) => {
     deletionReason,
     deletedByAdmin: true,
     adminId: admin._id,
-    adminName: `${admin.firstName} ${admin.lastName}`,
+    adminName: `${admin.name}`, // or firstName + lastName if your admin schema has those
   });
 
   await User.findByIdAndDelete(user._id);
@@ -190,7 +193,9 @@ exports.DeleteAllUsers = catchAsync(async (req, res, next) => {
 exports.getByRole = catchAsync(async (req, res, next) => {
   const { role } = req.params;
 
-  const users = await User.find({ role }).sort({ createdAt: -1 });
+  const users = await User.find({ role: new RegExp(`^${role}$`, "i") }).sort({
+    createdAt: -1,
+  });
 
   res.status(200).json({
     status: "success",
