@@ -23,11 +23,17 @@ connectDB();
 app.use("/api/v1/user", require("./User/routers/userRouter"));
 app.use("/api/v1/admin", require("./admin/routers/adminRouter.js"));
 app.use("/api/v1/login", require("./Login/Router/Login.js"));
+app.use("/api/v1/driver", require("./Driver/routers/driverRouter.js"));
+app.use("/api/v1/rider", require("./Rider/routers/riderRouter.js"));
+app.use("/api/v1/trip", require("./Trip/routers/tripRouter.js"));
+app.use("/api/v1/location", require("./Location/routers/locationRouter.js"));
+app.use("/api/v1/notification", require("./Notification/routers/notificationRouter.js"));
+
 app.use("/api/v1/deletedUser", require("./User/routers/deletedUserRouter"));
 
 // Default route
 app.get("/", (req, res) => {
-  res.send("Server is running");
+  res.send("Server is running");  
 });
 
 // Error handling for unmatched routes

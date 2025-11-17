@@ -21,9 +21,7 @@ const publicMethods = ["Create", "CreateWithUserId", "ReadAll", "DeleteAll"];
 Object.keys(adminController).forEach((methodName) => {
   const handler = adminController[methodName];
 
-  // convert methodName to lowercase for case-insensitive matching
   const lower = methodName.toLowerCase();
-
   let httpMethod = "get";
 
   if (lower.startsWith("create")) httpMethod = "post";
@@ -32,13 +30,10 @@ Object.keys(adminController).forEach((methodName) => {
   if (lower.startsWith("delete")) httpMethod = "delete";
   if (lower.startsWith("log") || lower.startsWith("has")) httpMethod = "post";
 
-  // Route path = exact controller name
   let path = `/${methodName}`;
 
-  // Add :id if required
   if (methodsWithId.includes(methodName)) path += "/:id";
 
-  // Attach middleware: always protect methods with :id
   if (methodsWithId.includes(methodName)) {
     router[httpMethod](path, protectAdmin, handler);
   } else if (publicMethods.includes(methodName)) {
