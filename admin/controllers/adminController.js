@@ -4,6 +4,9 @@ const catchAsync = require("../../ErrorHandlers/catchAsync");
 const Admin = require("../models/adminModel");
 const User = require("../../User/models/usermodel");
 
+// ========================================
+// CREATE (New User + Admin Metadata)
+// ========================================
 exports.Create = catchAsync(async (req, res, next) => {
   const errors = validationResult(req);
   if (!errors.isEmpty())
@@ -21,47 +24,44 @@ exports.Create = catchAsync(async (req, res, next) => {
     supervisor,
   } = req.body;
 
-  // 1️⃣ Check if user already exists
-  let existingUser = await User.findOne({ $or: [{ email }, { phone }] });
+  // Reject if user already exists
+  const existingUser = await User.findOne({ $or: [{ email }, { phone }] });
+  if (existingUser)
+    return next(
+      new AppError("User already exists. Use CreateWithUserId instead.", 400)
+    );
 
-  if (existingUser) {
-    // Check if user is already an admin
-    const existingAdmin = await Admin.findOne({ adminId: existingUser._id });
-    if (existingAdmin)
-      return next(
-        new AppError("This user is already registered as an admin", 400)
-      );
-  } else {
-    // Create the user if not existing
-    existingUser = await User.create({
-      name: `${firstName} ${lastName}`,
-      email,
-      phone,
-      password,
-      role: "admin",
-      isActive: true,
-      isApproved: true,
-      isVerified: true,
-    });
-  }
+  // Create User
+  const newUser = await User.create({
+    name: `${firstName} ${lastName}`,
+    email,
+    phone,
+    password,
+    role: "admin",
+    isActive: true,
+    isApproved: true,
+    isVerified: true,
+  });
 
-  // 2️⃣ Create the admin record linked to the user
+  // Create Admin metadata
   const newAdmin = await Admin.create({
-    adminId: existingUser._id,
+    adminId: newUser._id,
     adminRole: adminRole || "SupportAgent",
     permissions: permissions || [],
     department: department || null,
-    supervisor: supervisor || null, // optional: reference another Admin
+    supervisor: supervisor || null,
     isActive: true,
   });
 
   res.status(201).json({
     status: "success",
-    data: { user: existingUser, admin: newAdmin },
+    data: { user: newUser, admin: newAdmin },
   });
 });
 
-// Create admin metadata for existing user
+// ========================================
+// Create Admin Metadata for Existing User
+// ========================================
 exports.CreateWithUserId = catchAsync(async (req, res, next) => {
   const errors = validationResult(req);
   if (!errors.isEmpty())
@@ -69,18 +69,16 @@ exports.CreateWithUserId = catchAsync(async (req, res, next) => {
 
   const { userId, adminRole, permissions, department, supervisor } = req.body;
 
-  // 1️⃣ Check if user exists and is admin
   const user = await User.findById(userId);
   if (!user) return next(new AppError("User not found", 404));
+
   if (user.role !== "admin")
     return next(new AppError("User is not an admin", 400));
 
-  // 2️⃣ Prevent duplicate admin record
   const existingAdmin = await Admin.findOne({ adminId: userId });
   if (existingAdmin)
-    return next(new AppError("Admin record for this user already exists", 400));
+    return next(new AppError("Admin record already exists", 400));
 
-  // 3️⃣ Create admin metadata
   const newAdmin = await Admin.create({
     adminId: userId,
     adminRole: adminRole || "SupportAgent",
@@ -96,68 +94,74 @@ exports.CreateWithUserId = catchAsync(async (req, res, next) => {
   });
 });
 
-
+// ========================================
+// Read All Admins
+// ========================================
 exports.ReadAll = catchAsync(async (req, res, next) => {
-  const admins = await Admin.find().select("-password").sort({ createdAt: -1 });
+  const admins = await Admin.find().populate("adminId", "name email phone");
   res
     .status(200)
     .json({ status: "success", results: admins.length, data: { admins } });
 });
 
-// ==============================
-// Read logged-in admin
-// ==============================
+// ========================================
+// Read Logged-in Admin
+// ========================================
 exports.ReadOne = catchAsync(async (req, res, next) => {
-  const admin = await Admin.findById(req.admin.id).select("-password");
+  const { id } = req.params;
+
+  const admin = await Admin.findOne({ id }).populate(
+    "adminId",
+    "name email phone"
+  );
+
   if (!admin) return next(new AppError("Admin not found", 404));
-  res.status(200).json({ status: "success", data: { admin } });
+
+  res.status(200).json({
+    status: "success",
+    data: { admin },
+  });
 });
 
-// ==============================
-// Update logged-in admin
-// ==============================
-exports.Update = catchAsync(async (req, res, next) => {
-  const updateFields = req.body;
+exports.ReadMe = catchAsync(async (req, res, next) => {
+  const admin = await Admin.findOne({ adminId: req.adminId }).populate(
+    "adminId",
+    "name email phone"
+  );
 
-  if (updateFields.password)
+  if (!admin) return next(new AppError("Admin not found", 404));
+
+  res.status(200).json({
+    status: "success",
+    data: { admin },
+  });
+});
+
+// ========================================
+// Update Logged-in Admin
+// ========================================
+exports.Update = catchAsync(async (req, res, next) => {
+  if (req.body.password)
     return next(
-      new AppError("Use a separate endpoint to update passwords", 400)
+      new AppError("Password updates must use a dedicated endpoint", 400)
     );
 
-  if (updateFields.role && !["SuperAdmin", "Admin"].includes(updateFields.role))
-    return next(new AppError("Invalid role", 400));
+  const updatedAdmin = await Admin.findOneAndUpdate(
+    { adminId: req.adminId },
+    req.body,
+    { new: true, runValidators: true }
+  ).populate("adminId", "name email phone");
 
-  const validPermissions = [
-    "user_management",
-    "driver_approval",
-    "analytics",
-    "ride_management",
-    "payment_management",
-    "notification_management",
-    "system_settings",
-  ];
-  if (updateFields.permissions) {
-    for (const p of updateFields.permissions) {
-      if (!validPermissions.includes(p))
-        return next(new AppError(`Invalid permission: ${p}`, 400));
-    }
-  }
-
-  const updatedAdmin = await Admin.findByIdAndUpdate(
-    req.admin.id,
-    updateFields,
-    { new: true, runValidators: true, select: "-password" }
-  );
   if (!updatedAdmin) return next(new AppError("Admin not found", 404));
 
   res.status(200).json({ status: "success", data: { admin: updatedAdmin } });
 });
 
-// ==============================
-// Soft delete logged-in admin
-// ==============================
+// ========================================
+// Soft Delete Admin
+// ========================================
 exports.Delete = catchAsync(async (req, res, next) => {
-  const admin = await Admin.findById(req.admin.id);
+  const admin = await Admin.findOne({ adminId: req.adminId });
   if (!admin) return next(new AppError("Admin not found", 404));
 
   admin.isActive = false;
@@ -165,47 +169,40 @@ exports.Delete = catchAsync(async (req, res, next) => {
 
   res.status(200).json({
     status: "success",
-    message: `Admin "${admin.email || admin.phoneNumber}" deactivated`,
+    message: "Admin deactivated",
   });
 });
+exports.DeleteAll = catchAsync(async (req, res, next) => {
+  // Delete all admin metadata
+  await Admin.deleteMany({});
+  // Delete all users with role 'admin'
+  await User.deleteMany({ role: "admin" });
 
-// ==============================
-// Update permissions for logged-in admin
-// ==============================
+  res.status(200).json({
+    status: "success",
+    message: "All admins deleted",
+  });
+});
+// ========================================
+// Update Permissions
+// ========================================
 exports.UpdatePermissions = catchAsync(async (req, res, next) => {
-  const { permissions } = req.body;
-
-  const validPermissions = [
-    "user_management",
-    "driver_approval",
-    "analytics",
-    "ride_management",
-    "payment_management",
-    "notification_management",
-    "system_settings",
-  ];
-  for (const p of permissions) {
-    if (!validPermissions.includes(p))
-      return next(new AppError(`Invalid permission: ${p}`, 400));
-  }
-
-  const admin = await Admin.findByIdAndUpdate(
-    req.admin.id,
-    { permissions, updatedAt: Date.now() },
-    { new: true, runValidators: true, select: "-password" }
+  const updated = await Admin.findOneAndUpdate(
+    { adminId: req.adminId },
+    { permissions: req.body.permissions },
+    { new: true, runValidators: true }
   );
-  if (!admin) return next(new AppError("Admin not found", 404));
 
-  res.status(200).json({ status: "success", data: { admin } });
+  if (!updated) return next(new AppError("Admin not found", 404));
+
+  res.status(200).json({ status: "success", data: { admin: updated } });
 });
 
-// ==============================
-// Log admin action
-// ==============================
+// ========================================
+// Log Action
+// ========================================
 exports.LogAction = catchAsync(async (req, res, next) => {
-  const { action, details } = req.body;
-
-  const admin = await Admin.findById(req.admin.id);
+  const admin = await Admin.findOne({ adminId: req.adminId });
   if (!admin) return next(new AppError("Admin not found", 404));
 
   admin.actionsPerformed += 1;
@@ -215,11 +212,11 @@ exports.LogAction = catchAsync(async (req, res, next) => {
   res.status(200).json({ status: "success", message: "Action logged" });
 });
 
-// ==============================
-// Update last active
-// ==============================
+// ========================================
+// Update Last Active
+// ========================================
 exports.UpdateLastActive = catchAsync(async (req, res, next) => {
-  const admin = await Admin.findById(req.admin.id);
+  const admin = await Admin.findOne({ adminId: req.adminId });
   if (!admin) return next(new AppError("Admin not found", 404));
 
   admin.lastActive = new Date();
@@ -228,15 +225,14 @@ exports.UpdateLastActive = catchAsync(async (req, res, next) => {
   res.status(200).json({ status: "success", message: "Last active updated" });
 });
 
-// ==============================
-// Check if logged-in admin has permission
-// ==============================
+// ========================================
+// Check Permission
+// ========================================
 exports.HasPermission = catchAsync(async (req, res, next) => {
-  const { permission } = req.body;
-
-  const admin = await Admin.findById(req.admin.id);
+  const admin = await Admin.findOne({ adminId: req.adminId });
   if (!admin) return next(new AppError("Admin not found", 404));
 
-  const hasPerm = admin.permissions.includes(permission);
-  res.status(200).json({ status: "success", hasPermission: hasPerm });
+  const hasPermission = admin.permissions.includes(req.body.permission);
+
+  res.status(200).json({ status: "success", hasPermission });
 });

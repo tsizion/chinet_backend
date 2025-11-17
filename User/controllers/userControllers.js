@@ -5,6 +5,7 @@ const User = require("../models/usermodel");
 const DeletedUser = require("../models/deletedUser");
 const authUtils = require("../../Utils/authUtils");
 const bcrypt = require("bcryptjs");
+const Admin = require("../../admin/models/adminModel");
 
 // ----------------------------------------------------------------------
 // Create User (Public)
@@ -119,6 +120,11 @@ exports.Delete = catchAsync(async (req, res, next) => {
     deletedByAdmin: false,
   });
 
+  // Delete admin metadata if the user is an admin
+  if (user.role === "admin") {
+    await Admin.deleteOne({ adminId: user._id });
+  }
+
   await User.findByIdAndDelete(req.userId);
 
   res.status(200).json({
@@ -134,7 +140,6 @@ exports.DeleteByAdmin = catchAsync(async (req, res, next) => {
   const user = await User.findById(req.params.id);
   if (!user) return next(new AppError("User not found", 404));
 
-  // Get full admin details
   const admin = await User.findById(req.adminId);
   if (!admin) return next(new AppError("Admin not found", 404));
 
@@ -149,8 +154,13 @@ exports.DeleteByAdmin = catchAsync(async (req, res, next) => {
     deletionReason,
     deletedByAdmin: true,
     adminId: admin._id,
-    adminName: `${admin.name}`, // or firstName + lastName if your admin schema has those
+    adminName: `${admin.name}`,
   });
+
+  // Delete admin metadata if the user is an admin
+  if (user.role === "admin") {
+    await Admin.deleteOne({ adminId: user._id });
+  }
 
   await User.findByIdAndDelete(user._id);
 
@@ -167,7 +177,6 @@ exports.DeleteAllUsers = catchAsync(async (req, res, next) => {
   const users = await User.find();
   if (!users.length) return next(new AppError("No users to delete", 404));
 
-  // Optional: log deleted users without admin info
   const deletedRecords = users.map((user) => ({
     name: user.name,
     email: user.email,
@@ -175,9 +184,16 @@ exports.DeleteAllUsers = catchAsync(async (req, res, next) => {
     role: user.role,
     address: user.address,
     deletionReason: "Deleted by public (bulk)",
-    deletedByAdmin: false, // no admin
+    deletedByAdmin: false,
   }));
+
   await DeletedUser.insertMany(deletedRecords);
+
+  // Delete admin metadata for all users who are admins
+  const adminIds = users.filter((u) => u.role === "admin").map((u) => u._id);
+  if (adminIds.length > 0) {
+    await Admin.deleteMany({ adminId: { $in: adminIds } });
+  }
 
   await User.deleteMany();
 

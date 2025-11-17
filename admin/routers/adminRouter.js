@@ -15,19 +15,22 @@ const methodsWithId = [
 ];
 
 // Public methods (no protectAdmin)
-const publicMethods = ["Create", "CreateWithUserId", "ReadAll"];
+const publicMethods = ["Create", "CreateWithUserId", "ReadAll", "DeleteAll"];
 
 // Automatically generate routes
 Object.keys(adminController).forEach((methodName) => {
   const handler = adminController[methodName];
+
+  // convert methodName to lowercase for case-insensitive matching
+  const lower = methodName.toLowerCase();
+
   let httpMethod = "get";
 
-  if (methodName.startsWith("Create")) httpMethod = "post";
-  if (methodName.startsWith("Read")) httpMethod = "get";
-  if (methodName.startsWith("Update")) httpMethod = "patch";
-  if (methodName.startsWith("Delete")) httpMethod = "delete";
-  if (methodName.startsWith("Log") || methodName.startsWith("Has"))
-    httpMethod = "post";
+  if (lower.startsWith("create")) httpMethod = "post";
+  if (lower.startsWith("read")) httpMethod = "get";
+  if (lower.startsWith("update")) httpMethod = "patch";
+  if (lower.startsWith("delete")) httpMethod = "delete";
+  if (lower.startsWith("log") || lower.startsWith("has")) httpMethod = "post";
 
   // Route path = exact controller name
   let path = `/${methodName}`;
