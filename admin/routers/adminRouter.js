@@ -38,8 +38,10 @@ Object.keys(adminController).forEach((methodName) => {
   // Add :id if required
   if (methodsWithId.includes(methodName)) path += "/:id";
 
-  // Attach middleware
-  if (publicMethods.includes(methodName)) {
+  // Attach middleware: always protect methods with :id
+  if (methodsWithId.includes(methodName)) {
+    router[httpMethod](path, protectAdmin, handler);
+  } else if (publicMethods.includes(methodName)) {
     router[httpMethod](path, handler);
   } else {
     router[httpMethod](path, protectAdmin, handler);

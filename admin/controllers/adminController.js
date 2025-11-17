@@ -4,9 +4,6 @@ const catchAsync = require("../../ErrorHandlers/catchAsync");
 const Admin = require("../models/adminModel");
 const User = require("../../User/models/usermodel");
 
-// ========================================
-// CREATE (New User + Admin Metadata)
-// ========================================
 exports.Create = catchAsync(async (req, res, next) => {
   const errors = validationResult(req);
   if (!errors.isEmpty())
@@ -59,9 +56,6 @@ exports.Create = catchAsync(async (req, res, next) => {
   });
 });
 
-// ========================================
-// Create Admin Metadata for Existing User
-// ========================================
 exports.CreateWithUserId = catchAsync(async (req, res, next) => {
   const errors = validationResult(req);
   if (!errors.isEmpty())
@@ -93,24 +87,17 @@ exports.CreateWithUserId = catchAsync(async (req, res, next) => {
     data: { user, admin: newAdmin },
   });
 });
-
-// ========================================
-// Read All Admins
-// ========================================
 exports.ReadAll = catchAsync(async (req, res, next) => {
-  const admins = await Admin.find().populate("adminId", "name email phone");
+  const admins = await Admin.find();
   res
     .status(200)
     .json({ status: "success", results: admins.length, data: { admins } });
 });
 
-// ========================================
-// Read Logged-in Admin
-// ========================================
 exports.ReadOne = catchAsync(async (req, res, next) => {
   const { id } = req.params;
 
-  const admin = await Admin.findOne({ id }).populate(
+  const admin = await Admin.findOne({ adminId: id }).populate(
     "adminId",
     "name email phone"
   );
