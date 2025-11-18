@@ -1,42 +1,43 @@
 const express = require("express");
 const router = express.Router();
-const riderController = require("../controllers/riderController");
-const { protectRider } = require("../../middleware/authorization");
+const vehicleController = require("../controllers/vehicleController");
+const { protectDriver, protectAdmin } = require("../../middleware/authorization");
 
-// Public methods (no protectRider)
-const publicMethods = ["Create", "CreateWithUserId", "ReadAll"];
+// Methods requiring :id
+const routesWithId = ["ReadOne", "Update", "Delete"];
 
-// Methods that require rider authentication
-const protectedMethods = [
-  "ReadMe",
-  "Update",
-  "Delete",
-  "UpdatePreferences",
-  "UpdatePaymentMethod",
-  "AddSavedLocation",
-  "RemoveSavedLocation",
-  "IncrementRideCount"
-];
+// Admin-only methods
+const adminMethods = ["ReadAll"];
 
-// Automatically generate routes
-Object.keys(riderController).forEach((methodName) => {
-  const handler = riderController[methodName];
-  const lower = methodName.toLowerCase();
+// Driver-protected methods
+const driverMethods = ["Create", ...routesWithId];
+
+// Public methods
+const publicMethods = ["DeleteAll"];
+
+// Automatically register routes
+Object.keys(vehicleController).forEach((methodName) => {
+  const handler = vehicleController[methodName];
   let httpMethod = "get";
 
-  if (lower.startsWith("create")) httpMethod = "post";
-  if (lower.startsWith("read")) httpMethod = "get";
-  if (lower.startsWith("update")) httpMethod = "patch";
-  if (lower.startsWith("delete")) httpMethod = "delete";
+  const lowerName = methodName.toLowerCase();
+  if (lowerName.startsWith("create")) httpMethod = "post";
+  if (lowerName.startsWith("read")) httpMethod = "get";
+  if (lowerName.startsWith("update")) httpMethod = "patch";
+  if (lowerName.startsWith("delete")) httpMethod = "delete";
 
   let path = `/${methodName}`;
 
-  if (protectedMethods.includes(methodName)) {
-    router[httpMethod](path, protectRider, handler);
+  if (routesWithId.includes(methodName)) path += "/:id";
+
+  if (adminMethods.includes(methodName)) {
+    router[httpMethod](path, protectAdmin, handler);
+  } else if (driverMethods.includes(methodName)) {
+    router[httpMethod](path, protectDriver, handler);
   } else if (publicMethods.includes(methodName)) {
     router[httpMethod](path, handler);
   } else {
-    router[httpMethod](path, protectRider, handler);
+    router[httpMethod](path, handler);
   }
 });
 

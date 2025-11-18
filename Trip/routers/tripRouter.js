@@ -3,21 +3,19 @@ const router = express.Router();
 const tripController = require("../controllers/TripController");
 const {
   protectRider,
-  protectDriver,
+  protectAdmin,
 } = require("../../middleware/authorization");
 
-// Public methods (no authentication required)
-const publicMethods = ["Create", "ReadAll", "ReadOne"];
-
-// Protected methods (require authentication)
-const protectedMethods = [
+// Methods that require :id in path
+const methodsWithId = [
+  "ReadOne",
   "Update",
   "Cancel",
   "Complete",
   "UpdateDriverLocation",
 ];
 
-// Automatically generate routes based on controller method names
+// Automatically generate routes
 Object.keys(tripController).forEach((methodName) => {
   const handler = tripController[methodName];
   const lower = methodName.toLowerCase();
@@ -29,16 +27,23 @@ Object.keys(tripController).forEach((methodName) => {
   if (lower.startsWith("cancel") || lower.startsWith("complete"))
     httpMethod = "patch";
 
+  // Add :id for methods that need it
   let path = `/${methodName}`;
+  if (methodsWithId.includes(methodName)) path += "/:id";
 
-  if (protectedMethods.includes(methodName)) {
-    // You can apply driver or rider protection if needed
-    router[httpMethod](path, protectRider, handler);
-  } else if (publicMethods.includes(methodName)) {
-    router[httpMethod](path, handler);
+  // Assign middleware
+  if (["ReadAll", "ReadOne"].includes(methodName)) {
+    // Only admins can read trips
+    router[httpMethod](path, protectAdmin, handler);
   } else {
+    // Rider-protected for other actions (Create, Update, Cancel, etc.)
     router[httpMethod](path, protectRider, handler);
   }
 });
+
+// -----------------------------
+// Add ReadMe route (rider trips)
+// -----------------------------
+router.get("/ReadMe", protectRider, tripController.ReadMe);
 
 module.exports = router;

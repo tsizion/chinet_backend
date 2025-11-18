@@ -15,7 +15,11 @@ const riderSchema = new mongoose.Schema(
 
     // Ride History & Preferences
     totalRides: { type: Number, default: 0 },
-    preferredPaymentMethod: { type: String, default: "cash" }, // "cash" | "card" | "wallet"
+    preferredPaymentMethod: {
+      type: String,
+      enum: ["cash", "card", "wallet"],
+      default: "cash",
+    },
 
     // Saved Locations
     savedLocations: {

@@ -1,22 +1,26 @@
 const express = require("express");
 const router = express.Router();
 const driverController = require("../controllers/driverController");
-const { protectDriver } = require("../../middleware/authorization");
+const {
+  protectDriver,
+  protectAdmin,
+} = require("../../middleware/authorization");
 
-// Methods that require :id or logged-in driver protection
+// Methods that require driver protection
 const methodsWithId = [
   "ReadOne",
   "Update",
   "Delete",
   "UpdateLocation",
   "UpdateEarnings",
-  "Approve",
-  "Suspend",
   "GetByStatus",
   "GetOnlineDrivers",
 ];
 
-// Public methods (no protectDriver)
+// Admin-only methods
+const adminOnlyMethods = ["Approve", "Suspend"];
+
+// Public methods (no protection)
 const publicMethods = ["Create", "CreateWithUserId", "ReadAll", "DeleteAll"];
 
 // Automatically generate routes
@@ -29,21 +33,34 @@ Object.keys(driverController).forEach((methodName) => {
   if (lower.startsWith("read")) httpMethod = "get";
   if (lower.startsWith("update")) httpMethod = "patch";
   if (lower.startsWith("delete")) httpMethod = "delete";
-  if (lower.startsWith("approve") || lower.startsWith("suspend")) httpMethod = "post";
+  if (lower.startsWith("approve") || lower.startsWith("suspend"))
+    httpMethod = "post";
 
   let path = `/${methodName}`;
 
-  // Add :id for ReadOne, Update, Delete if required
+  // Add :id for ReadOne
   if (["ReadOne"].includes(methodName)) path += "/:id";
 
-  // Middleware assignment
+  // Admin-only methods
+  if (adminOnlyMethods.includes(methodName)) {
+    router[httpMethod](path, protectAdmin, handler);
+    return;
+  }
+
+  // Driver-protected methods
   if (methodsWithId.includes(methodName)) {
     router[httpMethod](path, protectDriver, handler);
-  } else if (publicMethods.includes(methodName)) {
-    router[httpMethod](path, handler);
-  } else {
-    router[httpMethod](path, protectDriver, handler);
+    return;
   }
+
+  // Public methods
+  if (publicMethods.includes(methodName)) {
+    router[httpMethod](path, handler);
+    return;
+  }
+
+  // Default protection
+  router[httpMethod](path, protectDriver, handler);
 });
 
 module.exports = router;

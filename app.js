@@ -28,7 +28,7 @@ app.use("/api/v1/rider", require("./Rider/routers/riderRouter.js"));
 app.use("/api/v1/trip", require("./Trip/routers/tripRouter.js"));
 app.use("/api/v1/location", require("./Location/routers/locationRouter.js"));
 app.use("/api/v1/notification", require("./Notification/routers/notificationRouter.js"));
-
+app.use("/api/v1/vehicle", require("./Vehicle/routers/vehicleRouter.js"));
 app.use("/api/v1/deletedUser", require("./User/routers/deletedUserRouter"));
 
 // Default route

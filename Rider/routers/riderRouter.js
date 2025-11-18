@@ -3,10 +3,14 @@ const router = express.Router();
 const riderController = require("../controllers/riderController");
 const { protectRider } = require("../../middleware/authorization");
 
-// Public methods (no protectRider)
+// --------------------------
+// Public methods (no auth)
+// --------------------------
 const publicMethods = ["Create", "CreateWithUserId", "ReadAll"];
 
-// Methods that require rider authentication
+// --------------------------
+// Protected methods (rider auth)
+// --------------------------
 const protectedMethods = [
   "ReadMe",
   "Update",
@@ -15,27 +19,34 @@ const protectedMethods = [
   "UpdatePaymentMethod",
   "AddSavedLocation",
   "RemoveSavedLocation",
-  "IncrementRideCount"
+  "IncrementRideCount",
 ];
 
+// --------------------------
 // Automatically generate routes
+// --------------------------
 Object.keys(riderController).forEach((methodName) => {
   const handler = riderController[methodName];
   const lower = methodName.toLowerCase();
   let httpMethod = "get";
 
   if (lower.startsWith("create")) httpMethod = "post";
-  if (lower.startsWith("read")) httpMethod = "get";
   if (lower.startsWith("update")) httpMethod = "patch";
   if (lower.startsWith("delete")) httpMethod = "delete";
 
+  // Default path
   let path = `/${methodName}`;
 
+  // Add :id for ReadOne
+  if (["ReadOne"].includes(methodName)) path += "/:id";
+
+  // Assign middleware
   if (protectedMethods.includes(methodName)) {
     router[httpMethod](path, protectRider, handler);
   } else if (publicMethods.includes(methodName)) {
     router[httpMethod](path, handler);
   } else {
+    // Default: protectRider
     router[httpMethod](path, protectRider, handler);
   }
 });
